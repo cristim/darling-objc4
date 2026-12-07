@@ -4610,7 +4610,9 @@ fixupProtocolIfNeeded(protocol_t *proto)
 
     if (!proto->isFixedUp()) {
         mutex_locker_t lock(runtimeLock);
-        fixupProtocol(proto);
+        // Another thread may have fixed the protocol up while this one
+        // waited for the lock; fixing it up twice trips setFixedUp().
+        if (!proto->isFixedUp()) fixupProtocol(proto);
     }
 }
 
