@@ -206,8 +206,8 @@ OBJC_EXPORT void _objc_unload_image(HMODULE image, header_info *hinfo)
 * Cover libc's __cxa_atexit with our own definition that runs nothing.
 * rdar://21734598  ER: Compiler option to suppress C++ static destructors
 **********************************************************************/
-extern "C" int __cxa_atexit();
-extern "C" int __cxa_atexit() { return 0; }
+extern "C" __attribute__((visibility("hidden"))) int __cxa_atexit();
+extern "C" __attribute__((visibility("hidden"))) int __cxa_atexit() { return 0; }
 
 
 /***********************************************************************
