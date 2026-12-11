@@ -75,8 +75,9 @@ set(objc_SRCS
 	Messengers.subproj/objc-msg-x86_64.S
 )
 
-# dyld's objc-shared-cache.h (included when SUPPORT_PREOPT) uses std::optional.
-set_source_files_properties(objc-opt.mm PROPERTIES COMPILE_OPTIONS "-std=gnu++17")
+# dyld's objc-shared-cache.h (included when SUPPORT_PREOPT) uses std::optional. The runtime headers still derive from
+# std::binary_function, which libc++ drops in C++17 unless asked to keep it.
+set_source_files_properties(objc-opt.mm PROPERTIES COMPILE_OPTIONS "-std=gnu++17;-D_LIBCPP_ENABLE_CXX17_REMOVED_UNARY_BINARY_FUNCTION")
 
 set(DYLIB_INSTALL_NAME "/usr/lib/libobjc.A.dylib")
 set(DYLIB_COMPAT_VERSION "1.0.0")
