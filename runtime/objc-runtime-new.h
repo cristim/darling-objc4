@@ -1040,6 +1040,41 @@ struct protocol_list_t {
     }
 };
 
+// Relative list-of-lists, ABI with the macOS 14+ shared cache (public objc4-906,
+// runtime/objc-runtime-new.h, relative_list_list_entry_t and relative_list_list_t).
+// The cache stores one in class_ro_t::baseMethodList/baseProtocols/baseProperties,
+// tagged with the low bit, for classes that have preattached categories.
+// Entries are the cache's categories, then the class's own list last.
+struct relative_list_list_entry_t {
+    uint64_t imageIndex: 16;
+    int64_t listOffset: 48;
+
+    void *list() const {
+        return (void *)((intptr_t)this + (intptr_t)listOffset);
+    }
+};
+
+struct relative_list_list_t {
+    uint32_t entsizeAndFlags;
+    uint32_t count;
+
+    // Darling does not honor preattached categories: it attaches every category
+    // itself from __objc_catlist, as objc4-906 does with
+    // OBJC_DISABLE_PREATTACHED_CATEGORIES, which starts at the last entry.
+    void *ownList() const {
+        if (count == 0) return nullptr;
+        auto *entries = (const relative_list_list_entry_t *)(this + 1);
+        return entries[count - 1].list();
+    }
+};
+
+// Reads a class_ro_t base list field that may be a tagged relative list-of-lists.
+static inline void *objc_baseListDecode(void *p)
+{
+    if (!((uintptr_t)p & 1)) return p;
+    return ((const relative_list_list_t *)((uintptr_t)p & ~(uintptr_t)1))->ownList();
+}
+
 struct class_ro_t {
     uint32_t flags;
     uint32_t instanceStart;
@@ -1057,11 +1092,11 @@ struct class_ro_t {
     // With ptrauth, this is signed if it points to a small list, but
     // may be unsigned if it points to a big list.
     void *baseMethodList;
-    protocol_list_t * baseProtocols;
+    protocol_list_t * baseProtocolsRaw;
     const ivar_list_t * ivars;
 
     const uint8_t * weakIvarLayout;
-    property_list_t *baseProperties;
+    property_list_t *basePropertiesRaw;
 
     // This field exists only when RO_HAS_SWIFT_INITIALIZER is set.
     _objc_swiftMetadataInitializer __ptrauth_objc_method_list_imp _swiftMetadataInitializer_NEVER_USE[0];
@@ -1097,6 +1132,8 @@ struct class_ro_t {
         method_list_t *ptr = ptrauth_strip((method_list_t *)baseMethodList, ptrauth_key_method_list_pointer);
         if (ptr == nullptr)
             return nullptr;
+        if ((uintptr_t)ptr & 1)
+            return (method_list_t *)objc_baseListDecode(ptr);
 
         // Don't auth if the class_ro and the method list are both in the shared cache.
         // This is secure since they'll be read-only, and this allows the shared cache
@@ -1115,10 +1152,19 @@ struct class_ro_t {
         return ptr;
 #elif defined(DARLING) && __arm64__
         // arm64e binaries store a signed method list pointer (see objc-ptrauth.h).
-        return (method_list_t *)_objc_darling_strip_signature((uintptr_t)baseMethodList);
+        return (method_list_t *)objc_baseListDecode(
+            (void *)_objc_darling_strip_signature((uintptr_t)baseMethodList));
 #else
-        return (method_list_t *)baseMethodList;
+        return (method_list_t *)objc_baseListDecode(baseMethodList);
 #endif
+    }
+
+    protocol_list_t *baseProtocols() const {
+        return (protocol_list_t *)objc_baseListDecode(baseProtocolsRaw);
+    }
+
+    property_list_t *baseProperties() const {
+        return (property_list_t *)objc_baseListDecode(basePropertiesRaw);
     }
 
     uintptr_t baseMethodListPtrauthData() const {
@@ -1574,7 +1620,7 @@ public:
         if (v.is<class_rw_ext_t *>()) {
             return v.get<class_rw_ext_t *>(&ro_or_rw_ext)->properties;
         } else {
-            return property_array_t{v.get<const class_ro_t *>(&ro_or_rw_ext)->baseProperties};
+            return property_array_t{v.get<const class_ro_t *>(&ro_or_rw_ext)->baseProperties()};
         }
     }
 
@@ -1583,7 +1629,7 @@ public:
         if (v.is<class_rw_ext_t *>()) {
             return v.get<class_rw_ext_t *>(&ro_or_rw_ext)->protocols;
         } else {
-            return protocol_array_t{v.get<const class_ro_t *>(&ro_or_rw_ext)->baseProtocols};
+            return protocol_array_t{v.get<const class_ro_t *>(&ro_or_rw_ext)->baseProtocols()};
         }
     }
 };

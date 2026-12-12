@@ -1360,12 +1360,12 @@ class_rw_t::extAlloc(const class_ro_t *ro, bool deepCopy)
     // have not been deep-copied
     //
     // This is probably wrong and ought to be fixed some day
-    property_list_t *proplist = ro->baseProperties;
+    property_list_t *proplist = ro->baseProperties();
     if (proplist) {
         rwe->properties.attachLists(&proplist, 1);
     }
 
-    protocol_list_t *protolist = ro->baseProtocols;
+    protocol_list_t *protolist = ro->baseProtocols();
     if (protolist) {
         rwe->protocols.attachLists(&protolist, 1);
     }
@@ -1493,12 +1493,12 @@ static void methodizeClass(Class cls, Class previously)
         if (rwe) rwe->methods.attachLists(&list, 1);
     }
 
-    property_list_t *proplist = ro->baseProperties;
+    property_list_t *proplist = ro->baseProperties();
     if (rwe && proplist) {
         rwe->properties.attachLists(&proplist, 1);
     }
 
-    protocol_list_t *protolist = ro->baseProtocols;
+    protocol_list_t *protolist = ro->baseProtocols();
     if (rwe && protolist) {
         rwe->protocols.attachLists(&protolist, 1);
     }
