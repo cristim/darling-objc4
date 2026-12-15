@@ -527,6 +527,17 @@ objc_object::setWeaklyReferenced_nolock()
 
 
 inline bool
+objc_object::isUniquelyReferenced()
+{
+    ASSERT(!isTaggedPointer());
+    if (fastpath(!ISA()->hasCustomRR())) {
+        return rootRetainCount() == 1;
+    }
+    return ((NSUInteger(*)(objc_object *, SEL))objc_msgSend)(this, @selector(retainCount)) == 1;
+}
+
+
+inline bool
 objc_object::hasCxxDtor()
 {
     ASSERT(!isTaggedPointer());
@@ -1082,6 +1093,17 @@ objc_object::setWeaklyReferenced_nolock()
     ASSERT(!isTaggedPointer());
 
     sidetable_setWeaklyReferenced_nolock();
+}
+
+
+inline bool
+objc_object::isUniquelyReferenced()
+{
+    ASSERT(!isTaggedPointer());
+    if (fastpath(!ISA()->hasCustomRR())) {
+        return rootRetainCount() == 1;
+    }
+    return ((NSUInteger(*)(objc_object *, SEL))objc_msgSend)(this, @selector(retainCount)) == 1;
 }
 
 
