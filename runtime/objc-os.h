@@ -719,7 +719,7 @@ template <bool Debug> class mutex_tt;
 template <bool Debug> class monitor_tt;
 template <bool Debug> class recursive_mutex_tt;
 
-#if DEBUG
+#if DEBUG && defined(DARLING_OBJC_LOCKDEBUG)
 #   define LOCKDEBUG 1
 #else
 #   define LOCKDEBUG 0
