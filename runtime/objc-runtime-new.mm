@@ -1710,11 +1710,17 @@ static bool refreshRelativeMetadataListsForClass(Class cls)
 typedef relative_refresh_tracker<Class, objc::DenseSet<Class>> RelativeRefreshTracker;
 static objc::LazyInit<RelativeRefreshTracker> relativeRefreshTracker;
 
-void noteRelativeCacheImageMapped(const void *mh)
+void noteRelativeImagesMapped()
 {
     runtimeLock.assertLocked();
-    if (objc::inSharedCache((uintptr_t)mh))
-        relativeRefreshTracker.get(true)->noteCacheImageMapped();
+    relativeRefreshTracker.get(true)->noteImagesMapped();
+}
+
+static void printRelativeRefreshStats()
+{
+    auto tracker = relativeRefreshTracker.get(true);
+    _objc_inform("DARLING refresh stats: %u full passes, %u incremental passes",
+                 tracker->fullPasses, tracker->incrementalPasses);
 }
 
 void refreshRelativeMetadataLists()
@@ -1722,6 +1728,12 @@ void refreshRelativeMetadataLists()
     runtimeLock.assertLocked();
 
     auto tracker = relativeRefreshTracker.get(true);
+    static bool statsChecked;
+    if (!statsChecked) {
+        statsChecked = true;
+        if (getenv("OBJC_DARLING_PRINT_REFRESH_STATS"))
+            atexit(printRelativeRefreshStats);
+    }
     tracker->beginPass();
     foreach_realized_class_and_metaclass(^(Class cls) {
         if (tracker->shouldRefresh(cls))
@@ -1800,7 +1812,7 @@ unsigned darling_test_refresh_method(Class cls, SEL name, IMP imp)
 void refreshRelativeMetadataListsFromFallback()
 {
     mutex_locker_t lock(runtimeLock);
-    relativeRefreshTracker.get(true)->noteCacheImageMapped();
+    relativeRefreshTracker.get(true)->noteImagesMapped();
     refreshRelativeMetadataLists();
 }
 #endif
@@ -3486,7 +3498,6 @@ load_images(const char *path __unused, const struct mach_header *mh)
 #if defined(DARLING)
     {
         mutex_locker_t lock(runtimeLock);
-        noteRelativeCacheImageMapped(mh);
         refreshRelativeMetadataLists();
     }
 #endif
