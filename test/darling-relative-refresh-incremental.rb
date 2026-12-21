@@ -14,7 +14,7 @@ abort 'tracker missing' unless code
 # range), never per cache header and never in load_images.
 mm = File.read(File.join(root, 'runtime/objc-runtime-new.mm'))
 os = File.read(File.join(root, 'runtime/objc-os.mm'))
-abort 'map_images must note every batch' unless os.include?('if (hCount > 0 || relativeRangeChanged) noteRelativeImagesMapped();')
+abort 'map_images must note every batch' unless os.include?('if (mhCount > 0 || relativeRangeChanged) noteRelativeImagesMapped();')
 abort 'range change not tracked' unless os =~ /setSharedCacheRange\([^;]*;\s*relativeRangeChanged = true;/m
 abort 'load_images must not note' if mm =~ /load_images.*?noteRelativeImagesMapped.*?hasLoadMethods/m
 abort 'detach_class does not forget' unless mm =~ /relativeRefreshTracker\.get\(true\)->forget\(cls\)/
