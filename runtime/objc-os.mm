@@ -611,7 +611,7 @@ map_images_nolock(unsigned mhCount, const char * const mhPaths[],
         _read_images(hList, hCount, totalClasses, unoptimizedTotalClasses);
     }
 #if defined(DARLING) && __OBJC2__
-    if (hCount > 0 || relativeRangeChanged) noteRelativeImagesMapped();
+    if (mhCount > 0 || relativeRangeChanged) noteRelativeImagesMapped();
     refreshRelativeMetadataLists();
 #endif
 
