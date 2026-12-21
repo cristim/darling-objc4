@@ -609,6 +609,8 @@ map_images_nolock(unsigned mhCount, const char * const mhPaths[],
         _read_images(hList, hCount, totalClasses, unoptimizedTotalClasses);
     }
 #if defined(DARLING) && __OBJC2__
+    for (uint32_t i = 0; i < hCount; i++)
+        noteRelativeCacheImageMapped(hList[i]->mhdr());
     refreshRelativeMetadataLists();
 #endif
 

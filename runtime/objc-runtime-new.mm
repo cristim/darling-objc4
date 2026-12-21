@@ -1707,12 +1707,25 @@ static bool refreshRelativeMetadataListsForClass(Class cls)
     return changed;
 }
 
+typedef relative_refresh_tracker<Class, objc::DenseSet<Class>> RelativeRefreshTracker;
+static objc::LazyInit<RelativeRefreshTracker> relativeRefreshTracker;
+
+void noteRelativeCacheImageMapped(const void *mh)
+{
+    runtimeLock.assertLocked();
+    if (objc::inSharedCache((uintptr_t)mh))
+        relativeRefreshTracker.get(true)->noteCacheImageMapped();
+}
+
 void refreshRelativeMetadataLists()
 {
     runtimeLock.assertLocked();
 
+    auto tracker = relativeRefreshTracker.get(true);
+    tracker->beginPass();
     foreach_realized_class_and_metaclass(^(Class cls) {
-        refreshRelativeMetadataListsForClass(cls);
+        if (tracker->shouldRefresh(cls))
+            refreshRelativeMetadataListsForClass(cls);
         return true;
     });
 }
@@ -1787,6 +1800,7 @@ unsigned darling_test_refresh_method(Class cls, SEL name, IMP imp)
 void refreshRelativeMetadataListsFromFallback()
 {
     mutex_locker_t lock(runtimeLock);
+    relativeRefreshTracker.get(true)->noteCacheImageMapped();
     refreshRelativeMetadataLists();
 }
 #endif
@@ -3474,6 +3488,7 @@ load_images(const char *path __unused, const struct mach_header *mh)
 #if defined(DARLING)
     {
         mutex_locker_t lock(runtimeLock);
+        noteRelativeCacheImageMapped(mh);
         refreshRelativeMetadataLists();
     }
 #endif
@@ -8095,6 +8110,10 @@ static void detach_class(Class cls, bool isMeta)
         removeNamedClass(cls, cls->mangledName());
     }
     objc::allocatedClasses.get().erase(cls);
+#if defined(DARLING)
+    // A disposed class's address can be reused by a different class.
+    relativeRefreshTracker.get(true)->forget(cls);
+#endif
 }
 
 

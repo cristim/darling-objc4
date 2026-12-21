@@ -31,6 +31,7 @@
 bool relativeMetadataImageIsLoaded(uint16_t imageIndex);
 void refreshRelativeMetadataLists();
 void refreshRelativeMetadataListsFromFallback();
+void noteRelativeCacheImageMapped(const void *mh);
 #endif
 
 // class_data_bits_t is the class_t->data field (class_rw_t pointer plus flags)
@@ -1113,6 +1114,25 @@ struct relative_list_list_t {
         return copied;
     }
 
+};
+
+// A class's refresh result depends only on the class and on which cache
+// images are loaded, so a pass revisits a class only after a cache image was
+// mapped (or the class was forgotten because it was disposed).
+template <typename Class, typename Set>
+struct relative_refresh_tracker {
+    Set done;
+    bool imagesChanged = true;
+
+    void noteCacheImageMapped() { imagesChanged = true; }
+    void forget(Class cls) { done.erase(cls); }
+    void beginPass() {
+        if (imagesChanged) {
+            done.clear();
+            imagesChanged = false;
+        }
+    }
+    bool shouldRefresh(Class cls) { return done.insert(cls).second; }
 };
 #endif
 
