@@ -1716,9 +1716,9 @@ void noteRelativeImagesMapped()
     relativeRefreshTracker.get(true)->noteImagesMapped();
 }
 
-static void printRelativeRefreshStats()
+// Xcode is SIGKILLed by the bench, so atexit never runs: print from the pass.
+static void printRelativeRefreshStats(RelativeRefreshTracker *tracker)
 {
-    auto tracker = relativeRefreshTracker.get(true);
     _objc_inform("DARLING refresh stats: %u full passes, %u incremental passes",
                  tracker->fullPasses, tracker->incrementalPasses);
 }
@@ -1729,17 +1729,21 @@ void refreshRelativeMetadataLists()
 
     auto tracker = relativeRefreshTracker.get(true);
     static bool statsChecked;
+    static bool statsEnabled;
     if (!statsChecked) {
         statsChecked = true;
-        if (getenv("OBJC_DARLING_PRINT_REFRESH_STATS"))
-            atexit(printRelativeRefreshStats);
+        statsEnabled = getenv("OBJC_DARLING_PRINT_REFRESH_STATS");
     }
+    unsigned fullBefore = tracker->fullPasses;
     tracker->beginPass();
     foreach_realized_class_and_metaclass(^(Class cls) {
         if (tracker->shouldRefresh(cls))
             refreshRelativeMetadataListsForClass(cls);
         return true;
     });
+    if (statsEnabled &&
+        (tracker->fullPasses != fullBefore || tracker->incrementalPasses % 64 == 0))
+        printRelativeRefreshStats(tracker);
 }
 
 // Validation only: copied production attachment block, not cache-list discovery.

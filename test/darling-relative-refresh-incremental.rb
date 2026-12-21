@@ -17,6 +17,8 @@ os = File.read(File.join(root, 'runtime/objc-os.mm'))
 abort 'map_images must note every batch' unless os.include?('if (mhCount > 0 || relativeRangeChanged) noteRelativeImagesMapped();')
 abort 'range change not tracked' unless os =~ /setSharedCacheRange\([^;]*;\s*relativeRangeChanged = true;/m
 abort 'load_images must not note' if mm =~ /load_images.*?noteRelativeImagesMapped.*?hasLoadMethods/m
+abort 'stats must not use atexit' if mm.include?('atexit(')
+abort 'full-pass stats print missing' unless mm =~ /statsEnabled &&\s*\(tracker->fullPasses != fullBefore \|\| tracker->incrementalPasses % 64 == 0\)\)\s*printRelativeRefreshStats\(tracker\)/
 abort 'detach_class does not forget' unless mm =~ /relativeRefreshTracker\.get\(true\)->forget\(cls\)/
 abort 'fallback does not force a full pass' unless mm =~ /refreshRelativeMetadataListsFromFallback\(\)\s*\{\s*mutex_locker_t lock\(runtimeLock\);\s*relativeRefreshTracker\.get\(true\)->noteImagesMapped\(\);/
 
