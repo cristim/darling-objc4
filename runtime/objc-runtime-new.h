@@ -31,7 +31,7 @@
 bool relativeMetadataImageIsLoaded(uint16_t imageIndex);
 void refreshRelativeMetadataLists();
 void refreshRelativeMetadataListsFromFallback();
-void noteRelativeCacheImageMapped(const void *mh);
+void noteRelativeImagesMapped();
 #endif
 
 // class_data_bits_t is the class_t->data field (class_rw_t pointer plus flags)
@@ -1117,19 +1117,25 @@ struct relative_list_list_t {
 };
 
 // A class's refresh result depends only on the class and on which cache
-// images are loaded, so a pass revisits a class only after a cache image was
-// mapped (or the class was forgotten because it was disposed).
+// images are loaded. "Loaded" can change on any dyld mapping batch (dyld2
+// decides by install path, so a disk override of a cache image counts, and the
+// cache range can widen late), so clear once per batch, not per cache header.
 template <typename Class, typename Set>
 struct relative_refresh_tracker {
     Set done;
-    bool imagesChanged = true;
+    bool imagesChanged = false;  // an empty set already forces a full first pass
+    unsigned fullPasses = 0;
+    unsigned incrementalPasses = 0;
 
-    void noteCacheImageMapped() { imagesChanged = true; }
+    void noteImagesMapped() { imagesChanged = true; }
     void forget(Class cls) { done.erase(cls); }
     void beginPass() {
         if (imagesChanged) {
             done.clear();
             imagesChanged = false;
+            ++fullPasses;
+        } else {
+            ++incrementalPasses;
         }
     }
     bool shouldRefresh(Class cls) { return done.insert(cls).second; }
