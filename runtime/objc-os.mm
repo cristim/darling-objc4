@@ -927,6 +927,70 @@ void _objc_atfork_child()
 * Called by libSystem BEFORE library initialization time
 **********************************************************************/
 
+// DIAGNOSTIC (test branch only): report fault address, pc and lr on SIGBUS/SIGSEGV, then re-raise with the default action.
+#include <signal.h>
+#include <ucontext.h>
+#include <dlfcn.h>
+#include <unistd.h>
+
+static void diagPuts(const char *s) { size_t n = 0; while (s[n]) n++; (void)!write(2, s, n); }
+static void diagHex(uintptr_t v)
+{
+    char b[19]; int i = 18; b[i] = 0;
+    do { b[--i] = "0123456789abcdef"[v & 15]; v >>= 4; } while (v);
+    b[--i] = 'x'; b[--i] = '0';
+    diagPuts(b + i);
+}
+static void diagAddr(const char *tag, uintptr_t a)
+{
+    diagPuts("DIAG fault: "); diagPuts(tag); diagPuts(" "); diagHex(a);
+    Dl_info i;
+    if (a && dladdr((void *)a, &i) && i.dli_fname) {
+        diagPuts(" = "); diagPuts(i.dli_fname); diagPuts(" + "); diagHex(a - (uintptr_t)i.dli_fbase);
+        if (i.dli_sname) { diagPuts(" ("); diagPuts(i.dli_sname); diagPuts(")"); }
+    } else {
+        diagPuts(" = no image");
+    }
+    diagPuts("\n");
+}
+static void diagFaultHandler(int sig, siginfo_t *info, void *ctx)
+{
+    ucontext_t *uc = (ucontext_t *)ctx;
+    uintptr_t pc = 0, lr = 0, sp = 0;
+#if __arm64__
+    pc = (uintptr_t)__darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss);
+    lr = (uintptr_t)__darwin_arm_thread_state64_get_lr(uc->uc_mcontext->__ss);
+    sp = (uintptr_t)__darwin_arm_thread_state64_get_sp(uc->uc_mcontext->__ss);
+#elif __x86_64__
+    pc = uc->uc_mcontext->__ss.__rip;
+    sp = uc->uc_mcontext->__ss.__rsp;
+    lr = *(uintptr_t *)sp;  // return address if pc is at function entry; indicative only
+#endif
+    diagPuts("DIAG fault: signal "); diagHex((uintptr_t)sig);
+    diagPuts(" code "); diagHex((uintptr_t)info->si_code); diagPuts("\n");
+    uintptr_t fa = (uintptr_t)info->si_addr;
+    diagAddr("si_addr", fa);
+    diagAddr("pc", pc);
+    diagAddr("lr", lr);
+    diagPuts("DIAG fault: sp "); diagHex(sp); diagPuts("\n");
+    size_t len = 0;
+    uintptr_t cs = (uintptr_t)_dyld_get_shared_cache_range(&len);
+    diagPuts("DIAG fault: shared cache "); diagHex(cs); diagPuts(" len "); diagHex(len);
+    diagPuts((cs && fa >= cs && fa < cs + len) ? " si_addr INSIDE cache\n" : " si_addr outside cache\n");
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+static void diagInstallFaultHandler(void)
+{
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = diagFaultHandler;
+    sa.sa_flags = SA_SIGINFO | SA_NODEFER;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGBUS, &sa, nullptr);
+    sigaction(SIGSEGV, &sa, nullptr);
+}
+
 void _objc_init(void)
 {
     static bool initialized = false;
@@ -934,6 +998,7 @@ void _objc_init(void)
     initialized = true;
     
     // fixme defer initialization until an objc-using image is found?
+    diagInstallFaultHandler();
     environ_init();
     tls_init();
     static_init();
