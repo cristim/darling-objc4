@@ -8852,3 +8852,28 @@ void runtime_init(void)
 
 // __OBJC2__
 #endif
+
+// DIAGNOSTIC (test branch only): report who asked an unrealized class for isMetaClass() before the assert aborts.
+#include <dlfcn.h>
+static void darlingDiagDladdr(const char *tag, void *p)
+{
+    Dl_info i;
+    if (p && dladdr(p, &i) && i.dli_fname) {
+        _objc_inform("DIAG isMetaClass: %s %p = %s + 0x%lx", tag, p, i.dli_fname, (unsigned long)((uintptr_t)p - (uintptr_t)i.dli_fbase));
+    } else {
+        _objc_inform("DIAG isMetaClass: %s %p = no image", tag, p);
+    }
+}
+
+extern "C" __attribute__((noinline)) void darlingDiagUnrealized(const void *cls, void *ra0, void *ra1)
+{
+    size_t len = 0;
+    uintptr_t cs = (uintptr_t)_dyld_get_shared_cache_range(&len);
+    bool inCache = cs && (uintptr_t)cls >= cs && (uintptr_t)cls < cs + len;
+    const objc_class *c = (const objc_class *)cls;
+    const char *name = c->bits.safe_ro()->getName();
+    _objc_inform("DIAG isMetaClass: unrealized class %p name=%s inSharedCache=%d inCacheData=%d flags=0x%x",
+                 cls, name ? name : "?", (int)inCache, (int)objc::inSharedCache((uintptr_t)cls), (unsigned)c->bits.safe_ro()->flags);
+    darlingDiagDladdr("ra0", ra0);
+    darlingDiagDladdr("ra1", ra1);
+}

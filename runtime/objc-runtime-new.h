@@ -1720,6 +1720,8 @@ public:
 };
 
 
+extern "C" void darlingDiagUnrealized(const void *cls, void *ra0, void *ra1);
+
 struct objc_class : objc_object {
   objc_class(const objc_class&) = delete;
   objc_class(objc_class&&) = delete;
@@ -2105,6 +2107,9 @@ struct objc_class : objc_object {
 
     bool isMetaClass() const {
         ASSERT_THIS_NOT_NULL;
+        if (slowpath(!isRealized())) {
+            darlingDiagUnrealized(this, __builtin_return_address(0), __builtin_return_address(1));
+        }
         ASSERT(isRealized());
 #if FAST_CACHE_META
         return cache.getBit(FAST_CACHE_META);
