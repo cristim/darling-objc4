@@ -1263,8 +1263,13 @@ fixupMethodList(method_list_t *mlist, bool bundleCopy, bool sort)
     ASSERT(!mlist->isFixedUp());
 
     // fixme lock less in attachMethodLists ?
+    // Small lists in the shared cache already give canonical SELs from name()
+    // and are read-only; setName() on them would store to a bogus address.
+    bool isCacheSmallList = CONFIG_SHARED_CACHE_RELATIVE_DIRECT_SELECTORS &&
+        mlist->isSmallList() && objc::inSharedCache((uintptr_t)mlist);
+
     // dyld3 may have already uniqued, but not sorted, the list
-    if (!mlist->isUniqued()) {
+    if (!mlist->isUniqued() && !isCacheSmallList) {
         mutex_locker_t lock(selLock);
     
         // Unique selectors in list.
