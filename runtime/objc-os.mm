@@ -929,7 +929,7 @@ void _objc_atfork_child()
 
 // DIAGNOSTIC (test branch only): report fault address, pc and lr on SIGBUS/SIGSEGV, then re-raise with the default action.
 #include <signal.h>
-#include <ucontext.h>
+#include <sys/ucontext.h>
 #include <dlfcn.h>
 #include <unistd.h>
 
