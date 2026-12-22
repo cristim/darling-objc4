@@ -131,7 +131,6 @@ static bool preoptimized;
 extern const objc_opt_t _objc_opt_data;  // in __TEXT, __objc_opt_ro
 
 namespace objc_opt {
-// objc-shared-cache.h defines the rw table and only forward-declares this one.
 struct objc_headeropt_ro_t {
     uint32_t count;
     uint32_t entsize;
@@ -178,6 +177,12 @@ struct objc_headeropt_ro_t {
 
         return nil;
     }
+};
+
+struct objc_headeropt_rw_t {
+    uint32_t count;
+    uint32_t entsize;
+    header_info_rw headers[0];  // sorted by mhdr address
 };
 };
 
